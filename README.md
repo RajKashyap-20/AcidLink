@@ -69,13 +69,13 @@ Cloudinary variables are only needed for the app's existing image-upload feature
 
 ### Run locally
 
-The Node.js HTTP server serves both the React app and the `/api/...` endpoints. Start it in development mode for Vite hot reload:
+Vite serves the React app at `http://localhost:5173` with hot reload and connects `/api/...` requests to the existing backend route handlers in the same development server:
 
 ```powershell
 npm run dev
 ```
 
-Open `http://localhost:3000`. To run the production server locally, build the frontend and start Node:
+Open `http://localhost:5173`. To run the production Node.js server locally, build the frontend and start Node:
 
 ```powershell
 npm run build
