@@ -40,13 +40,13 @@ Copy-Item backend\.env.example backend\.env
 
 Set the required values in `backend\.env` before using API features:
 
-- `MONGODB_URI`: MongoDB Atlas connection string for the application database.
+- `MONGODB_URI`: for the local MongoDB service, use `mongodb://localhost:27017/AcidLink`. The MongoDB server must be running; Compass alone is only a client. Use a reachable Atlas URI only when connecting to a remote database.
 - `JWT_SECRET`: a private random value of at least 32 characters. Generate one with `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`.
 - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`: Cloudinary credentials for image uploads.
 
 Keep `backend\.env` private; it is ignored by Git. Do not put production credentials in frontend code or commit them.
 
-### Configure MongoDB Atlas for local development
+### Configure MongoDB Atlas (optional for local development)
 
 1. Create a MongoDB Atlas account and a free cluster, then create a database user with a strong password. This database user is separate from your Atlas website login.
 2. In **Network Access**, add your current development machine's public IP address. Avoid `0.0.0.0/0` except as a short-lived troubleshooting measure; remove it afterward.
@@ -98,6 +98,8 @@ Use the following build settings:
 - Output directory: `dist`
 
 Vercel supplies the production runtime environment; do not set `NODE_ENV` manually during the build. The `MONGODB_URI` and `JWT_SECRET` values must be configured for Production (and Preview if previews need authenticated API access).
+
+Vercel does not read `backend\.env`. Set these variables in the Vercel project settings and redeploy. For remote deployments, `MONGODB_URI` must point to a database reachable from Vercel (such as Atlas); never use `localhost`.
 
 Vercel serves the React app and the catch-all API function under `api/`. Configure Atlas network access for Vercel or choose a database network policy that allows serverless connections. After the first deployment, promote an administrator using a trusted local or CI environment with `MONGODB_URI` configured.
 
