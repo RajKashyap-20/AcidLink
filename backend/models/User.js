@@ -21,6 +21,23 @@ const userSchema = new mongoose.Schema(
       required: true,
       select: false,
     },
+    emailVerified: {
+      type: Boolean,
+      default: false,
+      select: false,
+    },
+    emailVerificationTokenHash: {
+      type: String,
+      select: false,
+    },
+    emailVerificationExpiresAt: {
+      type: Date,
+      select: false,
+    },
+    emailVerificationSentAt: {
+      type: Date,
+      select: false,
+    },
     role: {
       type: String,
       enum: ["USER", "ADMIN"],
@@ -83,6 +100,10 @@ const userSchema = new mongoose.Schema(
       transform(_document, result) {
         delete result.email;
         delete result.passwordHash;
+        delete result.emailVerified;
+        delete result.emailVerificationTokenHash;
+        delete result.emailVerificationExpiresAt;
+        delete result.emailVerificationSentAt;
         return result;
       },
     },

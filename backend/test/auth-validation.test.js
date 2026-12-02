@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { validateLogin, validateRegistration } from "../server/auth-validation.js";
+import { validateEmailAddress, validateLogin, validateRegistration } from "../server/auth-validation.js";
 
 test("registration normalizes email and requires matching secure passwords", () => {
   const result = validateRegistration({
@@ -35,4 +35,9 @@ test("login normalizes email and rejects malformed credentials", () => {
     password: "passphrase",
   });
   assert.throws(() => validateLogin({ email: "not-an-email", password: "passphrase" }), /valid email/);
+});
+
+test("email validation normalizes addresses for verification resend requests", () => {
+  assert.equal(validateEmailAddress(" Student@Example.edu "), "student@example.edu");
+  assert.throws(() => validateEmailAddress("not-an-email"), /valid email/);
 });

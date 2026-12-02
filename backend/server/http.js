@@ -30,8 +30,11 @@ export function parseJsonBody(body) {
 }
 
 export function handleApiError(res, error, context) {
-  if (error.code === "MONGODB_URI_MISSING") {
+  if (error.code === "MONGODB_URI_MISSING" || error.code === "MONGODB_URI_INVALID") {
     return sendJson(res, 503, { error: "The service is not configured yet." });
+  }
+  if (error.code === "EMAIL_CONFIGURATION_MISSING") {
+    return sendJson(res, 503, { error: "Email verification is not configured yet." });
   }
   if (error.code === "CLOUDINARY_CONFIGURATION_MISSING") {
     return sendJson(res, 503, { error: "Image uploads are not configured yet." });

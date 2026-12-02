@@ -80,6 +80,12 @@ function App() {
   const [showComposer, setShowComposer] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   const [authMode, setAuthMode] = useState("Login");
+  const [verificationToken, setVerificationToken] = useState(
+    () => new URLSearchParams(window.location.search).get("verifyEmail") || "",
+  );
+  const [verificationStatus, setVerificationStatus] = useState("");
+  const [verificationError, setVerificationError] = useState("");
+  const [verificationSubmitting, setVerificationSubmitting] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [conversations, setConversations] = useState([]);
   const [activeChat, setActiveChat] = useState("");
@@ -354,11 +360,50 @@ function App() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
+    if (mode === "Signup") return result;
     setUser(result.user);
     setFeedRefresh((value) => value + 1);
     setShowAuth(false);
     setShowStartup(false);
-    notify(mode === "Signup" ? "Your account is ready!" : "Welcome back!");
+    notify("Welcome back!");
+  };
+
+  const resendVerification = (email) => apiRequest("/api/auth/resend-verification", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+
+  const verifyEmail = async () => {
+    setVerificationSubmitting(true);
+    setVerificationError("");
+    try {
+      const result = await apiRequest("/api/auth/verify-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: verificationToken }),
+      });
+      setVerificationStatus(result.message);
+    } catch (verifyError) {
+      setVerificationError(verifyError.message);
+    } finally {
+      setVerificationSubmitting(false);
+    }
+  };
+
+  const closeVerification = () => {
+    setVerificationToken("");
+    setVerificationStatus("");
+    setVerificationError("");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("verifyEmail");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  };
+
+  const continueToLogin = () => {
+    closeVerification();
+    setAuthMode("Login");
+    setShowAuth(true);
   };
 
   const logout = async () => {
@@ -409,6 +454,14 @@ function App() {
       setAuthMode={setAuthMode}
       onCloseAuth={() => setShowAuth(false)}
       onLoginSubmit={login}
+      onResendVerification={resendVerification}
+      verificationToken={verificationToken}
+      verificationStatus={verificationStatus}
+      verificationError={verificationError}
+      verificationSubmitting={verificationSubmitting}
+      onVerifyEmail={verifyEmail}
+      onCloseVerification={closeVerification}
+      onContinueToLogin={continueToLogin}
     />;
   }
 
@@ -445,7 +498,8 @@ function App() {
 
     {selectedPost && <PostDetail post={posts.find(p=>p.id===selectedPost.id)||selectedPost} user={user} onClose={()=>setSelectedPost(null)} onAddSolution={addSolution} onUpdateSolution={updateSolution}/>}
     {showComposer && <Composer onClose={()=>setShowComposer(false)} onSubmit={addPost} fileRef={fileRef}/>}
-    {showAuth && <AuthModal mode={authMode} setMode={setAuthMode} onClose={()=>setShowAuth(false)} onLogin={login}/>}
+    {showAuth && <AuthModal mode={authMode} setMode={setAuthMode} onClose={()=>setShowAuth(false)} onLogin={login} onResendVerification={resendVerification}/>}
+    {verificationToken && <EmailVerificationModal status={verificationStatus} error={verificationError} submitting={verificationSubmitting} onVerify={verifyEmail} onClose={closeVerification} onContinue={continueToLogin}/>}
     {toast && <div className="toast">✓ {toast}</div>}
   </div>;
 }
@@ -455,7 +509,7 @@ function Status({status}) { return <span className={`status status-${status.toLo
 function Stat({label,value,icon}) { return <div className="stat-card"><span>{icon}</span><div><b>{value}</b><small>{label}</small></div></div>; }
 function Empty({icon,title,text}) { return <div className="empty-state"><div>{icon}</div><b>{title}</b><p>{text}</p></div>; }
 
-function StartupPage({error,onDismissError,onLogin,onSignup,onBrowse,showAuth,authMode,setAuthMode,onCloseAuth,onLoginSubmit}) {
+function StartupPage({error,onDismissError,onLogin,onSignup,onBrowse,showAuth,authMode,setAuthMode,onCloseAuth,onLoginSubmit,onResendVerification,verificationToken,verificationStatus,verificationError,verificationSubmitting,onVerifyEmail,onCloseVerification,onContinueToLogin}) {
   return <div className="startup-page">
     <header className="startup-nav">
       <a className="startup-brand" href="#home" aria-label="AcadLink home"><span className="startup-logo">A<span>+</span></span><span><b>Acad<span>.</span>Link</b><small>STUDENT COMMUNITY</small></span></a>
@@ -495,7 +549,8 @@ function StartupPage({error,onDismissError,onLogin,onSignup,onBrowse,showAuth,au
       <section className="startup-cta" id="community"><div><span className="startup-kicker">YOUR NEXT “AHA!” MOMENT STARTS HERE</span><h2>Curiosity is better shared.</h2><p>Join AcadLink and make your next question count.</p></div><button className="startup-join" onClick={onSignup}>Join the community <span>↗</span></button></section>
     </main>
     <footer className="startup-footer"><span>© 2026 AcadLink</span><span>Made for students, by students <b>♥</b></span></footer>
-    {showAuth && <AuthModal mode={authMode} setMode={setAuthMode} onClose={onCloseAuth} onLogin={onLoginSubmit}/>}
+    {showAuth && <AuthModal mode={authMode} setMode={setAuthMode} onClose={onCloseAuth} onLogin={onLoginSubmit} onResendVerification={onResendVerification}/>}
+    {verificationToken && <EmailVerificationModal status={verificationStatus} error={verificationError} submitting={verificationSubmitting} onVerify={onVerifyEmail} onClose={onCloseVerification} onContinue={onContinueToLogin}/>}
   </div>;
 }
 
@@ -534,10 +589,14 @@ function PostDetail({post,user,onClose,onAddSolution,onUpdateSolution}) {
   return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><div className="modal detail-modal"><div className="modal-head"><div><div className="eyebrow">{post.subject.toUpperCase()} · DISCUSSION</div><h2>{post.title}</h2><p>Posted by {post.author} · {post.time}</p></div><button className="close-btn" onClick={onClose}>×</button></div><div className="detail-body">{post.body}</div>{post.imageUrl&&<img className="detail-image" src={post.imageUrl} alt={`Attachment to ${post.title}`}/>}<div className="detail-status"><Status status={post.status}/><span>{post.solutions.length} solutions submitted</span></div><div className="detail-divider"/><h3>Solutions & explanations</h3>{post.solutions.length?post.solutions.map(s=><div className="answer-card" key={s.id}><div className="answer-head"><div className="post-author"><Avatar initials={s.initials} small/><div><b>{s.author}</b><small>{s.time}</small></div></div><Status status={s.status}/></div><p>{s.text}</p>{isOwner&&s.authorId!==user.id&&s.status==="Waiting"&&<div className="answer-actions"><button className="approve-btn" onClick={()=>onUpdateSolution(post.id,s.id,"Approved")}>✓ Approve</button><button className="reject-btn" onClick={()=>onUpdateSolution(post.id,s.id,"Rejected")}>✕ Reject</button></div>}{isOwner&&s.status==="Approved"&&<div className="approved-note">✓ Approved · Private chat is available to the participants</div>}</div>):<p className="muted-text">No solutions yet. Be the first to help.</p>}<div className="detail-divider"/><h3>Share your solution</h3><textarea className="answer-input" rows="3" value={answer} onChange={e=>setAnswer(e.target.value)} placeholder="Write a helpful explanation..."/><div className="modal-actions"><button className="secondary-btn" onClick={onClose}>Close</button><button className="primary-btn" disabled={!answer.trim()||submitting} onClick={submitAnswer}>{submitting?"Submitting…":"Submit solution ↗"}</button></div>{approved&&<p className="chat-unlock">An approved solution is available. Start a private chat with the solution participants.</p>}</div></div>;
 }
 
-function AuthModal({mode,setMode,onClose,onLogin}) {
-  const [name,setName]=useState(""),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[confirmPassword,setConfirmPassword]=useState(""),[error,setError]=useState(""),[submitting,setSubmitting]=useState(false);
-  const submit=async(e)=>{e.preventDefault();setError("");if(mode==="Signup"&&password!==confirmPassword){setError("Passwords do not match.");return;}setSubmitting(true);try{await onLogin(name.trim(),email.trim(),password,mode,confirmPassword);}catch(authError){setError(authError.message);}finally{setSubmitting(false);}};
-  return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><form className="modal auth-modal" onSubmit={submit}><button type="button" className="close-btn auth-close" onClick={onClose}>×</button><div className="auth-logo">A<span>+</span></div><div className="eyebrow">STUDENT COMMUNITY</div><h2>{mode==="Login"?"Welcome back":"Create your account"}</h2><p>{mode==="Login"?"Log in to continue learning together.":"Join students who ask, share, and solve together."}</p>{mode==="Signup"&&<label className="form-label">Full name<input required maxLength="80" autoComplete="name" value={name} onChange={e=>setName(e.target.value)} placeholder="Your name"/></label>}<label className="form-label">Email address<input required type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label><label className="form-label">Password<input required type="password" minLength="8" maxLength="72" autoComplete={mode==="Login"?"current-password":"new-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>{mode==="Signup"&&<label className="form-label">Confirm password<input required type="password" minLength="8" maxLength="72" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter your password again"/></label>}{error&&<p className="form-error" role="alert">{error}</p>}<button className="primary-btn auth-submit" disabled={submitting}>{submitting?"Please wait…":mode==="Login"?"Log in ↗":"Create account ↗"}</button><div className="auth-switch">{mode==="Login"?"New to the community?":"Already have an account?"} <button type="button" onClick={()=>{setError("");setMode(mode==="Login"?"Signup":"Login");}}>{mode==="Login"?"Sign up":"Log in"}</button></div></form></div>;
+function AuthModal({mode,setMode,onClose,onLogin,onResendVerification}) {
+  const [name,setName]=useState(""),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[confirmPassword,setConfirmPassword]=useState(""),[error,setError]=useState(""),[errorCode,setErrorCode]=useState(""),[message,setMessage]=useState(""),[submitting,setSubmitting]=useState(false);
+  const submit=async(e)=>{e.preventDefault();setError("");setErrorCode("");setMessage("");if(mode==="Signup"&&password!==confirmPassword){setError("Passwords do not match.");return;}setSubmitting(true);try{const result=await onLogin(name.trim(),email.trim(),password,mode,confirmPassword);if(result?.message)setMessage(result.message);}catch(authError){setError(authError.message);setErrorCode(authError.code||"");}finally{setSubmitting(false);}};
+  const resend=async()=>{setSubmitting(true);setError("");setErrorCode("");setMessage("");try{const result=await onResendVerification(email.trim());setMessage(result.message);}catch(resendError){setError(resendError.message);setErrorCode(resendError.code||"");}finally{setSubmitting(false);}};
+  return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><form className="modal auth-modal" onSubmit={submit}><button type="button" className="close-btn auth-close" onClick={onClose}>×</button><div className="auth-logo">A<span>+</span></div><div className="eyebrow">STUDENT COMMUNITY</div><h2>{mode==="Login"?"Welcome back":"Create your account"}</h2><p>{mode==="Login"?"Log in to continue learning together.":"Join students who ask, share, and solve together."}</p>{mode==="Signup"&&<label className="form-label">Full name<input required maxLength="80" autoComplete="name" value={name} onChange={e=>setName(e.target.value)} placeholder="Your name"/></label>}<label className="form-label">Email address<input required type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>{!message&&<><label className="form-label">Password<input required type="password" minLength="8" maxLength="72" autoComplete={mode==="Login"?"current-password":"new-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>{mode==="Signup"&&<label className="form-label">Confirm password<input required type="password" minLength="8" maxLength="72" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter your password again"/></label>}</>}{error&&<p className="form-error" role="alert">{error}</p>}{message&&<p className="form-success" role="status">{message}</p>}{(errorCode==="EMAIL_NOT_VERIFIED"||errorCode==="EMAIL_DELIVERY_FAILED")&&<button type="button" className="secondary-btn" disabled={submitting} onClick={resend}>{submitting?"Please wait…":"Resend verification email"}</button>}{!message&&<button className="primary-btn auth-submit" disabled={submitting}>{submitting?"Please wait…":mode==="Login"?"Log in ↗":"Create account ↗"}</button>}<div className="auth-switch">{mode==="Login"?"New to the community?":"Already have an account?"} <button type="button" onClick={()=>{setError("");setErrorCode("");setMessage("");setMode(mode==="Login"?"Signup":"Login");}}>{mode==="Login"?"Sign up":"Log in"}</button></div></form></div>;
 }
 
+function EmailVerificationModal({status,error,submitting,onVerify,onClose,onContinue}) {
+  return <div className="modal-backdrop" role="presentation"><section className="modal verification-modal" role="dialog" aria-modal="true" aria-labelledby="verification-title"><button type="button" className="close-btn auth-close" onClick={onClose} aria-label="Close">×</button><div className="auth-logo">A<span>+</span></div><div className="eyebrow">EMAIL VERIFICATION</div><h2 id="verification-title">{status?"Email verified":"Verify your email"}</h2><p>{status||"Confirm that this email address belongs to you before signing in."}</p>{error&&<p className="form-error" role="alert">{error}</p>}<div className="modal-actions">{status?<button className="primary-btn" onClick={onContinue}>Continue to log in</button>:<><button className="secondary-btn" onClick={onClose}>Not now</button><button className="primary-btn" disabled={submitting} onClick={onVerify}>{submitting?"Verifying…":"Verify email"}</button></>}</div></section></div>;
+}
 export default App;

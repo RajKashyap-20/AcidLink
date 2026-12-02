@@ -24,7 +24,7 @@ export function validateRegistration(input) {
     throw new Error("Name is required and must be 80 characters or fewer.");
   }
 
-  const email = normalizeEmail(input.email);
+  const email = validateEmailAddress(input.email);
   validatePassword(input.password);
   if (
     typeof input.confirmPassword !== "string" ||
@@ -48,7 +48,7 @@ export function validateRegistration(input) {
 }
 
 export function validateLogin(input) {
-  const email = normalizeEmail(input.email);
+  const email = validateEmailAddress(input.email);
   if (
     typeof input.password !== "string" ||
     input.password.length < 1 ||
@@ -59,7 +59,7 @@ export function validateLogin(input) {
   return { email, password: input.password };
 }
 
-function normalizeEmail(value) {
+export function validateEmailAddress(value) {
   if (typeof value !== "string" || value.trim().length > 254) {
     throw new Error("Enter a valid email address.");
   }

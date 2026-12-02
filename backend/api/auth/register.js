@@ -1,9 +1,8 @@
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 import { connectToDatabase } from "../../server/db.js";
-import { createAuthCookie } from "../../server/auth-cookie.js";
 import { handleApiError, allowMethods, parseJsonBody, sendJson } from "../../server/http.js";
 import { validateRegistration } from "../../server/auth-validation.js";
+import { createEmailVerification, getEmailConfiguration, sendVerificationEmail } from "../../server/email-verification.js";
 import User from "../../models/User.js";
 
 export default async function register(req, res) {
@@ -21,31 +20,39 @@ export default async function register(req, res) {
   }
 
   try {
+    getEmailConfiguration();
+  } catch (error) {
+    return handleApiError(res, error, "Registration");
+  }
+
+  try {
     await connectToDatabase();
     const passwordHash = await bcrypt.hash(values.password, 12);
+    const verification = createEmailVerification();
     const user = await User.create({
       name: values.name,
       email: values.email,
       passwordHash,
+      emailVerified: false,
+      emailVerificationTokenHash: verification.tokenHash,
+      emailVerificationExpiresAt: verification.expiresAt,
       profilePictureUrl: values.profilePictureUrl,
       college: values.college,
       subjects: values.subjects,
     });
-    const token = jwt.sign({}, secret, {
-      subject: user._id.toString(),
-      expiresIn: "7d",
-    });
-    res.setHeader("Set-Cookie", createAuthCookie(token));
+    try {
+      await sendVerificationEmail(user.email, user.name, verification.token);
+      user.emailVerificationSentAt = new Date();
+      await user.save();
+    } catch (error) {
+      console.error(`Registration verification email failed: ${error.name || "UnknownError"}`);
+      return sendJson(res, 502, {
+        error: "Your account was created, but we could not send the verification email. Request a new email to continue.",
+        code: "EMAIL_DELIVERY_FAILED",
+      });
+    }
     return sendJson(res, 201, {
-      user: {
-        id: user._id.toString(),
-        name: user.name,
-        email: user.email,
-        profilePictureUrl: user.profilePictureUrl || "",
-        college: user.college || "",
-        subjects: user.subjects || [],
-        role: user.role || "USER",
-      },
+      message: "We sent a verification link to your email address. Verify it before signing in.",
     });
   } catch (error) {
     if (error.code === 11000 && error.keyPattern?.email) {

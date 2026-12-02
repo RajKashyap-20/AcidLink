@@ -23,13 +23,19 @@ export default async function login(req, res) {
   try {
     await connectToDatabase();
     const user = await User.findOne({ email: values.email })
-      .select("+email +passwordHash +role +isSuspended")
+      .select("+email +passwordHash +role +isSuspended +emailVerified")
       .exec();
     const passwordMatches = user
       ? await bcrypt.compare(values.password, user.passwordHash)
       : false;
     if (!passwordMatches) {
       return sendJson(res, 401, { error: "Email or password is incorrect." });
+    }
+    if (user.emailVerified !== true) {
+      return sendJson(res, 403, {
+        error: "Please verify your email before logging in.",
+        code: "EMAIL_NOT_VERIFIED",
+      });
     }
     if (user.isSuspended) {
       return sendJson(res, 403, { error: "This account is suspended. Contact support for assistance." });

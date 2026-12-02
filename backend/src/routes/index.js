@@ -9,6 +9,8 @@ import login from "../../api/auth/login.js";
 import logout from "../../api/auth/logout.js";
 import currentUser from "../../api/auth/me.js";
 import register from "../../api/auth/register.js";
+import resendVerification from "../../api/auth/resend-verification.js";
+import verifyEmail from "../../api/auth/verify-email.js";
 import conversationById from "../../api/conversations/[conversationId].js";
 import conversationMessages from "../../api/conversations/[conversationId]/messages.js";
 import conversations from "../../api/conversations/index.js";
@@ -59,6 +61,8 @@ const routeDefinitions = [
   ["auth/logout", logout],
   ["auth/me", currentUser],
   ["auth/register", register],
+  ["auth/resend-verification", resendVerification],
+  ["auth/verify-email", verifyEmail],
   ["conversations/[conversationId]", conversationById],
   ["conversations/[conversationId]/messages", conversationMessages],
   ["conversations", conversations],

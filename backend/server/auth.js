@@ -56,9 +56,13 @@ export async function requireAuthenticatedUser(req, res) {
 
   try {
     await connectToDatabase();
-    const user = await User.findById(userId).select("+isSuspended").lean();
+    const user = await User.findById(userId).select("+isSuspended +emailVerified").lean();
     if (!user) {
       res.status(401).json({ error: "Please sign in to continue." });
+      return null;
+    }
+    if (user.emailVerified !== true) {
+      res.status(403).json({ error: "Please verify your email before continuing." });
       return null;
     }
     if (user.isSuspended) {
